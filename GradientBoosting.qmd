@@ -1,0 +1,320 @@
+---
+title: "The GradientBoosting"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    code-fold: true
+    fig-cap-location: bottom
+---
+
+```{python}
+#| label: setup-gb
+#| echo: false
+import pandas as pd, numpy as np, json
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.model_selection import train_test_split
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import OneHotEncoder
+from sklearn.pipeline import Pipeline
+from sklearn.ensemble import GradientBoostingRegressor, GradientBoostingClassifier
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.metrics import confusion_matrix, accuracy_score
+```
+
+## Overview
+
+**Gradient boosting** is a way of building a strong model as the **running sum of many small trees**.
+Instead of training one big tree, it starts with a trivial prediction usually the mean of the target.
+It fits a sequence of shallow trees, each one trying to correct the mistakes the previous ensemble made.
+
+The way it corrects mistakes is to fit each new tree to the **negative gradient of the loss function**.
+For squared-error loss, the gradient is the residual $y - \hat y$, so each new tree learns to predict what the ensemble got wrong.
+For classification (log-loss), each tree is trained on the current errors in log-odds space.
+
+Each new tree's contribution is scaled by a small **learning rate** $\nu$,
+so the model updates as $\hat y_{m} = \hat y_{m-1} + \nu \cdot h_m(x)$.
+A smaller $\nu$ means smaller steps, which requires more trees but usually generalizes better. 
+Each successive tree fits smaller residuals, so training error keeps falling.
+But past a certain point, the trees start fitting noise, and validation error turns back up.
+Early stopping, cross-validation, or simply picking `n_estimators` from a validation curve are used to avoid this.
+
+@fig-gb-concept: with one tree, the fit is a single hard split;
+as trees are added, the model becomes smoother and more flexible.
+
+```{python}
+#| label: fig-gb-concept
+#| fig-cap: "Gradient boosting as a running sum of small trees."
+#| fig-width: 14
+#| fig-height: 3
+
+np.random.seed(42)
+x = np.linspace(0, 10, 80).reshape(-1, 1)
+y = np.sin(x).ravel() + 0.3*np.random.randn(80)
+
+fig, axes = plt.subplots(1, 4, figsize=(14, 3))
+for ax, n in zip(axes, [1, 5, 20, 100]):
+    m = GradientBoostingRegressor(n_estimators=n, learning_rate=0.1, max_depth=3, random_state=0)
+    m.fit(x, y)
+    ax.scatter(x, y, s=10, alpha=.4)
+    ax.plot(x, m.predict(x), "r-", lw=2)
+    ax.set_title(f"{n} tree{'s' if n>1 else ''}")
+    ax.set_ylim(-2.2, 2.2)
+plt.tight_layout(); plt.show()
+```
+
+@fig-gb-overfit shows the U-shape that motivates early stopping.
+
+```{python}
+#| label: fig-gb-overfit
+#| fig-cap: "Training error keeps falling as trees are added, but validation error reaches a minimum and then turns back up."
+#| fig-width: 7
+#| fig-height: 4
+
+x_tr, y_tr = x[:60], y[:60]
+x_va, y_va = x[60:], y[60:]
+train_err, val_err = [], []
+ns = list(range(1, 201, 5))
+for n in ns:
+    m = GradientBoostingRegressor(n_estimators=n, learning_rate=0.1, max_depth=3, random_state=0).fit(x_tr, y_tr)
+    train_err.append(np.mean((m.predict(x_tr) - y_tr)**2))
+    val_err.append(np.mean((m.predict(x_va) - y_va)**2))
+
+plt.figure(figsize=(7,4))
+plt.plot(ns, train_err, label="training MSE", lw=2)
+plt.plot(ns, val_err,   label="validation MSE", lw=2)
+plt.xlabel("n_estimators (number of trees)")
+plt.ylabel("MSE")
+plt.title("Too many trees → overfitting")
+plt.legend(); plt.tight_layout(); plt.show()
+```
+
+## Data Prep
+
+The labeled dataset is saved as [`data/clean/gb_data.csv`](data/clean/gb_data.csv).
+One row per company-year with the financial features (`Revenue`, `NetIncome`, `TotalAssets`, `TotalLiabilities`,
+`TotalEquity`, `LongTermDebt`, `OperatingIncome`, `CashFromOperations`), the derived ratios (`ROA`, `ROE`, `Debt_to_Equity`,
+`Profit_Margin`), one engineered feature (`log_Assets`), the categorical `sector`, and the binary target `HighROA`.
+
+```{python}
+#| label: save-gb-data
+#| echo: false
+pd.read_csv("data/clean/adaboost_data.csv").to_csv("data/clean/gb_data.csv", index=False)
+#print("saved data/clean/gb_data.csv")
+```
+
+A sample of the first 10 rows is shown in @fig-sample-gb.
+
+```{python}
+#| label: fig-sample-gb
+#| fig-cap: "Sample of the modeling data (first 10 rows of gb_data.csv)."
+#| echo: false
+#| fig-width: 12
+#| fig-height: 4.5
+
+_sample = pd.read_csv("data/clean/gb_data.csv").head(10)
+fig, ax = plt.subplots(figsize=(12, 4.5)); ax.axis("off")
+t = ax.table(cellText=_sample.round(3).values, colLabels=_sample.columns,
+             loc="center", cellLoc="center")
+t.auto_set_font_size(False); t.set_fontsize(7); t.scale(1, 1.4)
+plt.tight_layout(); plt.show()
+```
+
+### The target
+
+- **`HighROA`**: 1 if a company's `ROA` exceeds the **training-set median**, else 0.
+The threshold is computed from training rows only, so the test set cannot influence the class boundary.
+
+### The split
+
+80/20 split, `random_state=42` on the same labeled file are used.
+```{python}
+#| label: fig-split-gb
+#| fig-cap: "Training set (left) and testing set (right) — the same disjoint split used in the AdaBoost tab."
+#| fig-width: 12
+#| fig-height: 4.5
+
+train = pd.read_csv("data/clean/train_adaboost.csv")
+test  = pd.read_csv("data/clean/test_adaboost.csv")
+cols_show = ["ticker","fiscal_year","ROA","Debt_to_Equity","Profit_Margin","log_Assets","sector","HighROA"]
+
+fig, axes = plt.subplots(1, 2, figsize=(12, 4.5))
+for ax, d, name in [(axes[0], train, "Training set"), (axes[1], test, "Testing set")]:
+    ax.axis("off"); ax.set_title(f"{name} (n={len(d)})")
+    t = ax.table(cellText=d[cols_show].head(8).round(3).values,
+                 colLabels=cols_show, loc="center", cellLoc="center")
+    t.auto_set_font_size(False); t.set_fontsize(7); t.scale(1, 1.4)
+plt.tight_layout(); plt.show()
+
+print(f"train = {len(train)} | test = {len(test)}")
+```
+
+```{python}
+#| label: gb-prep-pre-fit
+#| echo: false
+
+train = pd.read_csv("data/clean/train_adaboost.csv")
+num = ["Debt_to_Equity","Profit_Margin","log_Assets"]
+cat = ["sector"]
+pre_fit = ColumnTransformer(
+    [("num","passthrough",num),
+     ("cat", OneHotEncoder(handle_unknown="ignore"), cat)]
+).fit(train[num+cat])
+n_encoded_cols = len(num) + pre_fit.named_transformers_["cat"].get_feature_names_out(cat).size
+print(f"Encoded feature columns: {n_encoded_cols}")
+```
+
+The two split files are linked here: [`data/clean/train_adaboost.csv`](data/clean/train_adaboost.csv) and [`data/clean/test_adaboost.csv`](data/clean/test_adaboost.csv).
+
+`train_test_split` assigns each row to exactly one of the two sets, so no company-year observation appears in both.
+If a row were in both, the model could partially memorize it during training and the test accuracy would overstate
+the true out-of-sample accuracy.
+
+### Encoding categorical columns
+
+`GradientBoostingClassifier` in scikit-learn only accepts numeric inputs, so `sector` — which holds strings —
+has to be encoded. We used **one-hot encoding** via `OneHotEncoder(handle_unknown="ignore")`,
+wrapped inside a `Pipeline` so the encoder is fit on the training set only and never sees the test set during fit.
+
+## Code
+
+The full standalone script is saved at [`code/gradient_boosting_model.py`](code/gradient_boosting_model.py).
+
+```{python}
+#| label: fit-gb
+
+train = pd.read_csv("data/clean/train_adaboost.csv")
+test  = pd.read_csv("data/clean/test_adaboost.csv")
+num = ["Debt_to_Equity","Profit_Margin","log_Assets"]
+cat = ["sector"]
+pre = ColumnTransformer([("num","passthrough",num),
+                         ("cat", OneHotEncoder(handle_unknown="ignore"), cat)])
+
+gb = Pipeline([("pre", pre),
+               ("m", GradientBoostingClassifier(
+                   n_estimators=100, learning_rate=0.1, max_depth=3,
+                   random_state=42))])
+gb.fit(train[num+cat], train["HighROA"])
+pred = gb.predict(test[num+cat])
+cm   = confusion_matrix(test["HighROA"], pred)
+acc  = accuracy_score(test["HighROA"], pred)
+print("GradientBoosting test accuracy =", round(acc, 4))
+print("Confusion matrix:\n", cm)
+```
+
+## Results
+
+```{python}
+#| label: gb-fit-and-score
+#| echo: false
+
+train = pd.read_csv("data/clean/train_adaboost.csv")
+test  = pd.read_csv("data/clean/test_adaboost.csv")
+num = ["Debt_to_Equity","Profit_Margin","log_Assets"]
+cat = ["sector"]
+pre = ColumnTransformer([("num","passthrough",num),
+                         ("cat", OneHotEncoder(handle_unknown="ignore"), cat)])
+
+# default fit for the confusion matrix
+gb_default = Pipeline([("pre", pre),
+                       ("m", GradientBoostingClassifier(n_estimators=100, learning_rate=0.1,
+                                                         max_depth=3, random_state=42))])
+gb_default.fit(train[num+cat], train["HighROA"])
+pred = gb_default.predict(test[num+cat])
+acc  = accuracy_score(test["HighROA"], pred)
+cm   = confusion_matrix(test["HighROA"], pred)
+
+# tuning grid on the validation split
+tr, val = train_test_split(train, test_size=0.25, random_state=1, stratify=train["HighROA"])
+grid = []
+for lr in [0.05, 0.1, 0.2]:
+    for n in [25, 50, 100, 200]:
+        m = Pipeline([("pre", pre),
+                      ("m", GradientBoostingClassifier(n_estimators=n, learning_rate=lr,
+                                                        max_depth=3, random_state=42))])
+        m.fit(tr[num+cat], tr["HighROA"])
+        grid.append({"learning_rate": lr, "n_estimators": n,
+                     "val_acc": accuracy_score(val["HighROA"], m.predict(val[num+cat]))})
+grid_df = pd.DataFrame(grid)
+best = grid_df.sort_values("val_acc", ascending=False).iloc[0]
+best_n, best_lr = int(best["n_estimators"]), float(best["learning_rate"])
+
+# validation curve: log-loss vs n_trees at the best learning rate
+from sklearn.metrics import log_loss
+tr_vc, val_vc = [], []
+for n in range(1, 201, 5):
+    m = Pipeline([("pre", pre),
+                  ("m", GradientBoostingClassifier(n_estimators=n, learning_rate=best_lr,
+                                                    max_depth=3, random_state=42))])
+    m.fit(tr[num+cat], tr["HighROA"])
+    tr_vc.append(log_loss(tr["HighROA"], m.predict_proba(tr[num+cat])[:,1]))
+    val_vc.append(log_loss(val["HighROA"], m.predict_proba(val[num+cat])[:,1]))
+ns_vc = list(range(1, 201, 5))
+
+# compare to AdaBoost on the same split
+from sklearn.ensemble import AdaBoostClassifier
+ab = Pipeline([("pre", pre),
+               ("m", AdaBoostClassifier(estimator=DecisionTreeClassifier(max_depth=1),
+                                        n_estimators=50, learning_rate=0.5, random_state=42))])
+ab.fit(train[num+cat], train["HighROA"])
+ab_acc = accuracy_score(test["HighROA"], ab.predict(test[num+cat]))
+```
+
+Test accuracy = **`{python} f"{acc:.4f}"`** on `{python} len(test)` test companies.
+
+```{python}
+#| label: fig-gb-confusion
+#| fig-cap: "Confusion matrix for gradient boosting on the test set."
+#| fig-width: 4
+#| fig-height: 3
+
+fig, ax = plt.subplots(figsize=(4,3))
+sns.heatmap(cm, annot=True, fmt="d", cmap="Purples", ax=ax,
+            xticklabels=["Pred 0","Pred 1"], yticklabels=["True 0","True 1"])
+ax.set_title(f"GradientBoosting (acc={acc:.3f})")
+plt.tight_layout(); plt.show()
+```
+
+@fig-gb-tune shows validation accuracy across a grid of learning rates and numbers of trees.
+
+```{python}
+#| label: fig-gb-tune
+#| fig-cap: "Validation accuracy of gradient boosting across learning rates and numbers of trees. The best grid point is highlighted."
+#| fig-width: 7
+#| fig-height: 4
+
+piv = grid_df.pivot(index="learning_rate", columns="n_estimators", values="val_acc")
+plt.figure(figsize=(7,4))
+sns.heatmap(piv, annot=True, fmt=".3f", cmap="Purples")
+plt.title("GradientBoosting validation accuracy (grid)")
+plt.xlabel("n_estimators"); plt.ylabel("learning_rate")
+plt.tight_layout(); plt.show()
+```
+
+@fig-gb-val-curve shows log-loss on the training and validation sets as `n_estimators` grows at the best learning rate.
+
+```{python}
+#| label: fig-gb-val-curve
+#| fig-cap: "Log-loss vs number of trees."
+#| fig-width: 7
+#| fig-height: 4
+
+plt.figure(figsize=(7,4))
+plt.plot(ns_vc, tr_vc,  label="training log-loss", lw=2)
+plt.plot(ns_vc, val_vc, label="validation log-loss", lw=2)
+plt.axvline(best_n, ls="--", color="gray", alpha=.7)
+plt.xlabel("n_estimators (trees)"); plt.ylabel("log-loss")
+plt.title("Validation error as trees are added")
+plt.legend(); plt.tight_layout(); plt.show()
+```
+
+AdaBoost (`n_estimators=25`, `learning_rate=0.1`, depth-1 stumps) scored **`0.5`** on the same test set;
+gradient boosting scored **`{python} f"{acc:.4f}"`**. Gradient boosting was **better** by **0.375** points.
+
+## Conclusions
+
+**Gradient boosting** confirms what AdaBoost and the logistic model already showed:
+`Profit_Margin` is the dominant feature and leverage is a weak signal.
+`Debt_to_Equity` and `log_Assets` contribute only marginal splits.
+Thus, **margin efficiency is a real, stable signal; leverage is not; sector adds a little; and the rest is small-sample noise.**

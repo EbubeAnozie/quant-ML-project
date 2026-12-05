@@ -1,0 +1,328 @@
+---
+title: "The XGBoost TAB"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    code-fold: true
+    fig-cap-location: bottom
+---
+
+```{python}
+#| label: setup-xgb
+#| echo: false
+import pandas as pd, numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.model_selection import train_test_split
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import OneHotEncoder
+from sklearn.pipeline import Pipeline
+from sklearn.ensemble import (
+    AdaBoostClassifier, GradientBoostingClassifier,
+)
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.naive_bayes import GaussianNB
+from sklearn.metrics import confusion_matrix, accuracy_score, log_loss
+from xgboost import XGBClassifier
+```
+
+## Overview
+
+**XGBoost** is gradient boosting with a **regularized objective** and **built-in early stopping**.
+It minimizes loss *plus a penalty on model complexity*:
+$$\mathcal{L} = \sum_i \ell(y_i,\hat y_i) + \sum_t \big(\gamma \, T_t + \tfrac12 \lambda \sum_j w_{tj}^2\big)$$
+**$\gamma \, T_t$** penalizes the number of leaves $T_t$ in each tree, and **$\tfrac12 \lambda \sum_j w_{tj}^2$** penalizes
+large leaf weights $w$. These make XGBoost's trees *more conservative* than gradient boosting's.
+
+@fig-xgb-reg shows how the two penalties grow with tree size and leaf weight.
+
+```{python}
+#| label: fig-xgb-reg
+#| fig-cap: "The two complexity penalties that XGBoost adds on top of gradient boosting: a per-leaf cost γT (left) and a squared-leaf-weight penalty ½λw² (right). Both push the model toward simpler trees."
+#| fig-width: 10
+#| fig-height: 4
+
+fig, axes = plt.subplots(1, 2, figsize=(10, 4))
+T = np.arange(1, 51); gamma = 0.5
+axes[0].plot(T, gamma*T, lw=2, color="C0")
+axes[0].set(xlabel="number of leaves T",
+            ylabel="γT (complexity penalty)",
+            title="Penalty grows with tree size")
+w = np.linspace(0, 5, 100); lam = 1.0
+axes[1].plot(w, 0.5*lam*w**2, lw=2, color="C1")
+axes[1].set(xlabel="|leaf weight w|",
+            ylabel="½λw² (weight penalty)",
+            title="Penalty grows with weight magnitude")
+plt.tight_layout(); plt.show()
+```
+
+Because each new tree is small and the penalties prevent any single tree from overfitting,
+the model *can* keep improving for many rounds. But at some point validation loss starts to rise.
+XGBoost has a built-in mechanism for early stopping. 
+The number of trees at the stopping point is stored as `best_iteration`.
+
+@fig-xgb-early shows the idea.
+
+```{python}
+#| label: fig-xgb-early
+#| fig-cap: "Early stopping: training loss keeps falling, but validation loss reaches a minimum and then rises. XGBoost stops training k rounds after that minimum and keeps the best_iteration."
+#| fig-width: 7
+#| fig-height: 4
+
+iters = np.arange(1, 201)
+train_loss = 0.6*np.exp(-iters/50) + 0.05
+val_loss   = 0.6*np.exp(-iters/30) + 0.05 + 0.0006*iters
+best = iters[np.argmin(val_loss)]
+
+plt.figure(figsize=(7,4))
+plt.plot(iters, train_loss, label="training log-loss", lw=2)
+plt.plot(iters, val_loss,   label="validation log-loss", lw=2)
+plt.axvline(best, ls="--", color="gray", alpha=.8)
+plt.text(best+3, val_loss.max()*0.92, f"stop at {best}", color="gray")
+plt.xlabel("boosting round"); plt.ylabel("log-loss")
+plt.title("Early stopping halts training at the validation minimum")
+plt.legend(); plt.tight_layout(); plt.show()
+```
+
+## Data Prep
+
+The labeled dataset is saved as [`data/clean/xgb_data.csv`](data/clean/xgb_data.csv):
+a copy of the labeled panel used in the AdaBoost and GradientBoosting tabs, with the same features, the same `sector` column, and the same binary target `HighROA`.
+
+```{python}
+#| label: save-xgb-data
+#| echo: false
+pd.read_csv("data/clean/adaboost_data.csv").to_csv("data/clean/xgb_data.csv", index=False)
+#print("saved data/clean/xgb_data.csv")
+```
+
+A sample of the first 10 rows is shown in @fig-sample-xgb.
+
+```{python}
+#| label: fig-sample-xgb
+#| fig-cap: "Sample of the modeling data (first 10 rows of xgb_data.csv)."
+#| echo: false
+#| fig-width: 12
+#| fig-height: 4.5
+
+_sample = pd.read_csv("data/clean/xgb_data.csv").head(10)
+fig, ax = plt.subplots(figsize=(12, 4.5)); ax.axis("off")
+t = ax.table(cellText=_sample.round(3).values, colLabels=_sample.columns,
+             loc="center", cellLoc="center")
+t.auto_set_font_size(False); t.set_fontsize(7); t.scale(1, 1.4)
+plt.tight_layout(); plt.show()
+```
+
+### The target and the split
+
+- **`HighROA`** — 1 if `ROA` exceeds the **training-set median**, else 0.
+
+```{python}
+#| label: fig-split-xgb
+#| fig-cap: "Training set (left) and testing set (right) — the same disjoint split used across all supervised tabs."
+#| fig-width: 12
+#| fig-height: 4.5
+
+train = pd.read_csv("data/clean/train_adaboost.csv")
+test  = pd.read_csv("data/clean/test_adaboost.csv")
+cols_show = ["ticker","fiscal_year","ROA","Debt_to_Equity","Profit_Margin","log_Assets","sector","HighROA"]
+
+fig, axes = plt.subplots(1, 2, figsize=(12, 4.5))
+for ax, d, name in [(axes[0], train, "Training set"), (axes[1], test, "Testing set")]:
+    ax.axis("off"); ax.set_title(f"{name} (n={len(d)})")
+    t = ax.table(cellText=d[cols_show].head(8).round(3).values,
+                 colLabels=cols_show, loc="center", cellLoc="center")
+    t.auto_set_font_size(False); t.set_fontsize(7); t.scale(1, 1.4)
+plt.tight_layout(); plt.show()
+```
+
+The two split files are linked here: [`data/clean/train_adaboost.csv`](data/clean/train_adaboost.csv) and [`data/clean/test_adaboost.csv`](data/clean/test_adaboost.csv).
+
+`train_test_split` assigns each row to exactly one of the two sets, so no company-year observation appears in both.
+If a row were in both, the model could partially memorize it.
+Keeping the sets disjoint is what makes the accuracy and comparison honest.
+
+```{python}
+#| label: xgb-prep-pre-fit
+#| echo: false
+
+train = pd.read_csv("data/clean/train_adaboost.csv")
+num = ["Debt_to_Equity","Profit_Margin","log_Assets"]
+cat = ["sector"]
+pre_fit = ColumnTransformer(
+    [("num","passthrough",num),
+     ("cat", OneHotEncoder(handle_unknown="ignore"), cat)]
+).fit(train[num+cat])
+n_encoded_cols = len(num) + pre_fit.named_transformers_["cat"].get_feature_names_out(cat).size
+#print(f"Encoded feature columns: {n_encoded_cols}")
+```
+
+### Encoding categorical columns
+
+`XGBClassifier` only accepts numeric inputs, so `sector` is encoded with **one-hot encoding** via `OneHotEncoder(handle_unknown="ignore")`.
+The encoded matrix has **`{python} n_encoded_cols`** columns.
+
+The full standalone script is saved at [`code/xgboost_model.py`](code/xgboost_model.py)
+
+```{python}
+#| label: fit-xgb
+
+train = pd.read_csv("data/clean/train_adaboost.csv")
+test  = pd.read_csv("data/clean/test_adaboost.csv")
+num = ["Debt_to_Equity","Profit_Margin","log_Assets"]
+cat = ["sector"]
+
+pre_fit = ColumnTransformer([("num","passthrough",num),
+                             ("cat", OneHotEncoder(handle_unknown="ignore"), cat)]).fit(train[num+cat])
+X_tr_full = pre_fit.transform(train[num+cat])
+X_te      = pre_fit.transform(test[num+cat])
+y_tr_full = train["HighROA"].values
+y_te      = test["HighROA"].values
+feat_names = num + list(pre_fit.named_transformers_["cat"].get_feature_names_out(cat))
+
+# ---- Demonstration only: what early stopping *would* do on 8 validation rows ----
+# (kept for fig-xgb-early-curve; NOT used as the final model)
+X_tr, X_va, y_tr, y_va = train_test_split(
+    X_tr_full, y_tr_full, test_size=0.25, random_state=1, stratify=y_tr_full)
+es = XGBClassifier(
+    n_estimators=500, learning_rate=0.1, max_depth=3,
+    early_stopping_rounds=30, eval_metric="logloss",
+    random_state=42, verbosity=0)
+es.fit(X_tr, y_tr, eval_set=[(X_va, y_va)], verbose=False)
+best_iter = int(es.best_iteration)
+es_curve  = es.evals_result()["validation_0"]["logloss"]
+#print(f"[demo] early stopping on 8 val rows found best_iteration = {best_iter}")
+#print(f"[demo] on 8 rows this is unreliable — the final model below does NOT use it.")
+
+# ---- Final model: fixed, conservative, trained on 100% of train ----
+xgb = XGBClassifier(
+    n_estimators=100, learning_rate=0.05, max_depth=2,
+    reg_lambda=1.0, subsample=0.9, colsample_bytree=0.9,
+    eval_metric="logloss", random_state=42, verbosity=0)
+xgb.fit(X_tr_full, y_tr_full, verbose=False)
+
+pred = xgb.predict(X_te)
+cm   = confusion_matrix(y_te, pred)
+acc  = accuracy_score(y_te, pred)
+print(f"XGBoost (fixed: n=100, lr=0.05, depth=2) test accuracy = {acc:.4f}")
+print("Confusion matrix:\n", cm)
+
+# ---- Hyperparameter grid: fixed n_estimators per point, no early stopping ----
+grid = []
+for d in [2, 3, 4]:
+    for lr in [0.05, 0.1, 0.2]:
+        m = XGBClassifier(n_estimators=100, learning_rate=lr, max_depth=d,
+                          reg_lambda=1.0, eval_metric="logloss",
+                          random_state=42, verbosity=0)
+        m.fit(X_tr, y_tr, verbose=False)
+        grid.append({"max_depth": d, "learning_rate": lr,
+                     "val_acc": accuracy_score(y_va, m.predict(X_va))})
+grid_df = pd.DataFrame(grid)
+best_row = grid_df.sort_values("val_acc", ascending=False).iloc[0]
+best_depth, best_lr = int(best_row["max_depth"]), float(best_row["learning_rate"])
+
+# ---- Feature importances from the final model ----
+imp = pd.Series(xgb.feature_importances_, index=feat_names).sort_values(ascending=False)
+```
+
+## Results
+
+Test accuracy = **`{python} f"{acc:.4f}"`** on `{python} len(test)` test companies.
+
+```{python}
+#| label: fig-xgb-confusion
+#| fig-cap: "Confusion matrix for XGBoost on the test set."
+#| fig-width: 4
+#| fig-height: 3
+
+fig, ax = plt.subplots(figsize=(4,3))
+sns.heatmap(cm, annot=True, fmt="d", cmap="Oranges", ax=ax,
+            xticklabels=["Pred 0","Pred 1"], yticklabels=["True 0","True 1"])
+ax.set_title(f"XGBoost (acc={acc:.3f})")
+plt.tight_layout(); plt.show()
+```
+@fig-xgb-tune shows validation accuracy across `max_depth ∈ {2, 3, 4}` and `learning_rate ∈ {0.05, 0.1, 0.2}`,
+with `n_estimators` fixed at 100 and early stopping turned off.
+The best grid point was max_depth = `{python} best_depth`, learning_rate = `{python} f"{best_lr}"`.
+
+```{python}
+#| label: fig-xgb-tune
+#| fig-cap: "XGBoost validation accuracy across tree depth and learning rate (fixed n_estimators=100, no early stopping). The best grid point is marked with an asterisk."
+#| fig-width: 7
+#| fig-height: 4
+
+piv = grid_df.pivot(index="max_depth", columns="learning_rate", values="val_acc")
+best_d = grid_df.loc[grid_df["val_acc"].idxmax(), "max_depth"]
+best_l = grid_df.loc[grid_df["val_acc"].idxmax(), "learning_rate"]
+
+# annotate each cell, marking the best one with a trailing *
+ann = pd.DataFrame(
+    [[f"{piv.loc[i, j]:.3f}{' *' if (i == best_d and j == best_l) else ''}"
+      for j in piv.columns] for i in piv.index],
+    index=piv.index, columns=piv.columns)
+
+plt.figure(figsize=(7,4))
+sns.heatmap(piv, annot=ann, fmt="", cmap="Oranges")
+plt.title("XGBoost validation accuracy (grid)")
+plt.xlabel("learning_rate"); plt.ylabel("max_depth")
+plt.tight_layout(); plt.show()
+```
+
+
+@fig-xgb-early-curve shows validation log-loss as boosting rounds proceed in the early-stopping setup.
+
+```{python}
+#| label: fig-xgb-early-curve
+#| fig-cap: "Validation log-loss over boosting rounds in the early-stopping demo (8 validation rows). The dashed line marks the round with the lowest validation loss. This curve is so noisy that XGBoost's early-stopping rule chose round 1."
+#| fig-height: 4
+
+argmin_round = int(np.argmin(es_curve)) + 1     # 1-indexed for display
+
+plt.figure(figsize=(7,4))
+plt.plot(range(1, len(es_curve)+1), es_curve, lw=2, color="C1",
+         label="validation log-loss (8 rows)")
+plt.axvline(argmin_round, ls="--", color="gray", alpha=.8,
+            label=f"actual minimum (round {argmin_round})")
+plt.xlabel("boosting round")
+plt.ylabel("validation log-loss")
+plt.title("XGBoost early-stopping demo — too noisy to trust")
+plt.legend(); plt.tight_layout(); plt.show()
+```
+
+@fig-xgb-featimp shows how often each feature was used in a split (scaled to sum to 1).
+
+```{python}
+#| label: fig-xgb-featimp
+#| fig-cap: "XGBoost feature importance."
+#| fig-width: 8
+#| fig-height: 5
+
+fig, ax = plt.subplots(figsize=(8,5))
+imp.plot.barh(ax=ax, color="C1")
+ax.set(xlabel="feature importance (gain)", ylabel="")
+ax.set_title("XGBoost feature importance")
+plt.tight_layout(); plt.show()
+```
+
+### The six-model comparison
+
+Every supervised model on this site was fitted on the same training set and evaluated on the same 8-row test set. The results are shown below, sorted by test accuracy.
+
+| Model | Test Accuracy |
+|---|---|
+| Gradient Boosting | 0.875 |
+| AdaBoost | 0.500 |
+| Logistic Regression | 0.625 |
+| XGBoost | 0.750 |
+| Naive Bayes | 0.750 |
+| Decision Tree | 0.583 |
+
+Gradient Boosting is the best by 0.30 point difference from XGBoost, and Naive Bayes.
+
+## Conclusions
+
+**Margin efficiency** is the one financial trait with a consistent, cross-model association with ROA;
+leverage is not a simple linear warning sign in this data; sector adds a little noise but not much signal.
+The data is telling us which directions are real, not how precise the predictions can be.

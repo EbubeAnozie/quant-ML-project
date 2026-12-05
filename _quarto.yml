@@ -34,10 +34,10 @@ website:
       - href: adaboost.qmd
         text: AdaBoost
 
-      - href: gb.qmd
+      - href: GradientBoosting.qmd
         text: GradientBoosting
 
-      - href: xgb.qmd
+      - href: XGBoost.qmd
         text: XGBoost
 
       - href: conclusions.qmd

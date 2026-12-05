@@ -318,7 +318,7 @@ ax.legend(); plt.tight_layout(); plt.show()
 The single decision tree scored **0.583**; AdaBoost scored **`{python} f"{acc:.4f}"`**.
 Both models performedd comparatively same on this dataset.
 
-## (e) Conclusions
+## Conclusions
 
 AdaBoost's test accuracy of **`{python} f"{acc:.4f}"`** is not a stable estimate because of the data size. The margin remains
 the dominant feature, consistent with the linear and logistic results. Margin efficiency is the strongest green flag for
