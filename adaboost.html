@@ -191,11 +191,11 @@ window.Quarto = {
 <span class="menu-text">AdaBoost</span></a>
   </li>  
   <li class="nav-item">
-    <a class="nav-link" href="./gb.qmd"> 
+    <a class="nav-link" href="./GradientBoosting.html"> 
 <span class="menu-text">GradientBoosting</span></a>
   </li>  
   <li class="nav-item">
-    <a class="nav-link" href="./xgb.qmd"> 
+    <a class="nav-link" href="./XGBoost.html"> 
 <span class="menu-text">XGBoost</span></a>
   </li>  
   <li class="nav-item">
@@ -223,7 +223,7 @@ window.Quarto = {
   <li><a href="#data-prep" id="toc-data-prep" class="nav-link" data-scroll-target="#data-prep">Data Prep</a></li>
   <li><a href="#code" id="toc-code" class="nav-link" data-scroll-target="#code">Code</a></li>
   <li><a href="#results" id="toc-results" class="nav-link" data-scroll-target="#results">Results</a></li>
-  <li><a href="#e-conclusions" id="toc-e-conclusions" class="nav-link" data-scroll-target="#e-conclusions">(e) Conclusions</a></li>
+  <li><a href="#conclusions" id="toc-conclusions" class="nav-link" data-scroll-target="#conclusions">Conclusions</a></li>
   </ul>
 </nav>
     </div>
@@ -519,8 +519,8 @@ Figure&nbsp;7: Validation accuracy of AdaBoost as a function of the number of ro
 </div>
 <p>The single decision tree scored <strong>0.583</strong>; AdaBoost scored <strong>0.5000</strong>. Both models performedd comparatively same on this dataset.</p>
 </section>
-<section id="e-conclusions" class="level2">
-<h2 class="anchored" data-anchor-id="e-conclusions">(e) Conclusions</h2>
+<section id="conclusions" class="level2">
+<h2 class="anchored" data-anchor-id="conclusions">Conclusions</h2>
 <p>AdaBoost’s test accuracy of <strong>0.5000</strong> is not a stable estimate because of the data size. The margin remains the dominant feature, consistent with the linear and logistic results. Margin efficiency is the strongest green flag for financial performance. Also, leverage is a much weaker signal than the “more debt means more risk” story would predict. In summary, the effect of leverage and sector depends on the firm’s margin profile.</p>
 
 
@@ -1376,7 +1376,7 @@ Figure&nbsp;7: Validation accuracy of AdaBoost as a function of the number of ro
 <span id="cb9-340"><a href="#cb9-340" aria-hidden="true" tabindex="-1"></a>The single decision tree scored **0.583**; AdaBoost scored **`{python} f"{acc:.4f}"`**.</span>
 <span id="cb9-341"><a href="#cb9-341" aria-hidden="true" tabindex="-1"></a>Both models performedd comparatively same on this dataset.</span>
 <span id="cb9-342"><a href="#cb9-342" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-343"><a href="#cb9-343" aria-hidden="true" tabindex="-1"></a><span class="fu">## (e) Conclusions</span></span>
+<span id="cb9-343"><a href="#cb9-343" aria-hidden="true" tabindex="-1"></a><span class="fu">## Conclusions</span></span>
 <span id="cb9-344"><a href="#cb9-344" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-345"><a href="#cb9-345" aria-hidden="true" tabindex="-1"></a>AdaBoost's test accuracy of **`{python} f"{acc:.4f}"`** is not a stable estimate because of the data size. The margin remains</span>
 <span id="cb9-346"><a href="#cb9-346" aria-hidden="true" tabindex="-1"></a>the dominant feature, consistent with the linear and logistic results. Margin efficiency is the strongest green flag for</span>

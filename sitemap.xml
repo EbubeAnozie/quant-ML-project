@@ -2,74 +2,82 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://EbubeAnozie.github.io/quant-ML-project/adaboost.html</loc>
-    <lastmod>2026-11-23T02:21:27.855Z</lastmod>
+    <lastmod>2026-12-05T19:17:18.282Z</lastmod>
   </url>
   <url>
     <loc>https://EbubeAnozie.github.io/quant-ML-project/ensembles.html</loc>
-    <lastmod>2026-11-23T02:21:27.913Z</lastmod>
+    <lastmod>2026-12-05T19:17:18.360Z</lastmod>
+  </url>
+  <url>
+    <loc>https://EbubeAnozie.github.io/quant-ML-project/GradientBoosting.html</loc>
+    <lastmod>2026-12-05T19:17:18.247Z</lastmod>
   </url>
   <url>
     <loc>https://EbubeAnozie.github.io/quant-ML-project/pca(pca).html</loc>
-    <lastmod>2026-11-23T02:21:27.918Z</lastmod>
+    <lastmod>2026-12-05T19:17:18.366Z</lastmod>
   </url>
   <url>
     <loc>https://EbubeAnozie.github.io/quant-ML-project/naivebayes.html</loc>
-    <lastmod>2026-11-23T02:21:27.918Z</lastmod>
+    <lastmod>2026-12-05T19:17:18.366Z</lastmod>
   </url>
   <url>
     <loc>https://EbubeAnozie.github.io/quant-ML-project/dimensionality.html</loc>
-    <lastmod>2026-11-23T02:21:27.873Z</lastmod>
+    <lastmod>2026-12-05T19:17:18.303Z</lastmod>
   </url>
   <url>
     <loc>https://EbubeAnozie.github.io/quant-ML-project/regression.html</loc>
-    <lastmod>2026-11-23T02:21:27.919Z</lastmod>
+    <lastmod>2026-12-05T19:17:18.366Z</lastmod>
   </url>
   <url>
     <loc>https://EbubeAnozie.github.io/quant-ML-project/DataPrep/data.html</loc>
-    <lastmod>2026-11-23T02:21:27.833Z</lastmod>
+    <lastmod>2026-12-05T19:17:18.247Z</lastmod>
   </url>
   <url>
     <loc>https://EbubeAnozie.github.io/quant-ML-project/dataprep_eda.html</loc>
-    <lastmod>2026-11-23T02:21:27.873Z</lastmod>
+    <lastmod>2026-12-05T19:17:18.303Z</lastmod>
   </url>
   <url>
     <loc>https://EbubeAnozie.github.io/quant-ML-project/svms.html</loc>
-    <lastmod>2026-11-23T02:21:27.919Z</lastmod>
+    <lastmod>2026-12-05T19:17:18.367Z</lastmod>
   </url>
   <url>
     <loc>https://EbubeAnozie.github.io/quant-ML-project/introduction.html</loc>
-    <lastmod>2026-11-23T02:21:27.917Z</lastmod>
+    <lastmod>2026-12-05T19:17:18.364Z</lastmod>
   </url>
   <url>
     <loc>https://EbubeAnozie.github.io/quant-ML-project/dectrees.html</loc>
-    <lastmod>2026-11-23T02:21:27.873Z</lastmod>
+    <lastmod>2026-12-05T19:17:18.303Z</lastmod>
   </url>
   <url>
     <loc>https://EbubeAnozie.github.io/quant-ML-project/arm.html</loc>
-    <lastmod>2026-11-23T02:21:27.855Z</lastmod>
+    <lastmod>2026-12-05T19:17:18.282Z</lastmod>
   </url>
   <url>
     <loc>https://EbubeAnozie.github.io/quant-ML-project/nn.html</loc>
-    <lastmod>2026-11-23T02:21:27.918Z</lastmod>
+    <lastmod>2026-12-05T19:17:18.366Z</lastmod>
   </url>
   <url>
     <loc>https://EbubeAnozie.github.io/quant-ML-project/Problem 2 hw8.html</loc>
-    <lastmod>2026-11-23T02:21:27.834Z</lastmod>
+    <lastmod>2026-12-05T19:17:18.248Z</lastmod>
   </url>
   <url>
     <loc>https://EbubeAnozie.github.io/quant-ML-project/index.html</loc>
-    <lastmod>2026-11-23T02:21:27.917Z</lastmod>
+    <lastmod>2026-12-05T19:17:18.364Z</lastmod>
   </url>
   <url>
     <loc>https://EbubeAnozie.github.io/quant-ML-project/clustering.html</loc>
-    <lastmod>2026-11-23T02:21:27.858Z</lastmod>
+    <lastmod>2026-12-05T19:17:18.285Z</lastmod>
   </url>
   <url>
     <loc>https://EbubeAnozie.github.io/quant-ML-project/data.html</loc>
-    <lastmod>2026-11-23T02:21:27.860Z</lastmod>
+    <lastmod>2026-12-05T19:17:18.288Z</lastmod>
+  </url>
+  <url>
+    <loc>https://EbubeAnozie.github.io/quant-ML-project/XGBoost.html</loc>
+    <lastmod>2026-12-05T19:17:18.248Z</lastmod>
   </url>
   <url>
     <loc>https://EbubeAnozie.github.io/quant-ML-project/conclusions.html</loc>
-    <lastmod>2026-11-23T02:21:27.860Z</lastmod>
+    <lastmod>2026-12-05T19:17:18.288Z</lastmod>
   </url>
 </urlset>
